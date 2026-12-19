@@ -79,6 +79,8 @@ def scan_tcp(target: str, ports: list[int], timeout: float = 0.4, workers: int =
         return make_report("TCP Port Scan", target, "error", f"Port list must contain at most {MAX_PORTS} ports in range 1-65535.")
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0.05 <= timeout <= 3.0:
         return make_report("TCP Port Scan", target, "error", "Timeout must be between 0.05 and 3.0 seconds.")
+    if not isinstance(workers, int) or isinstance(workers, bool) or workers < 1:
+        return make_report("TCP Port Scan", target, "error", "Workers must be a positive integer.")
     try:
         resolved = sorted({item[4][0] for item in socket.getaddrinfo(target, None, type=socket.SOCK_STREAM)}, key=_address_sort_key)
     except (OSError, UnicodeError) as exc:
@@ -91,17 +93,19 @@ def scan_tcp(target: str, ports: list[int], timeout: float = 0.4, workers: int =
     checked = 0
 
     def check(address: str, port: int) -> tuple[str, int, bool]:
-        sock = socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(timeout)
+        sock = None
         try:
+            sock = socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(timeout)
             return address, port, sock.connect_ex((address, port)) == 0
         except OSError:
             return address, port, False
         finally:
-            sock.close()
+            if sock is not None:
+                sock.close()
 
     tasks = []
-    with ThreadPoolExecutor(max_workers=max(1, min(int(workers), MAX_WORKERS))) as pool:
+    with ThreadPoolExecutor(max_workers=min(workers, MAX_WORKERS)) as pool:
         for address in resolved[:4]:  # Avoid multiplying work on unusually large DNS answer sets.
             for port in ports:
                 tasks.append(pool.submit(check, address, port))
@@ -114,4 +118,7 @@ def scan_tcp(target: str, ports: list[int], timeout: float = 0.4, workers: int =
     elapsed = round(time.monotonic() - start, 3)
     status = "ok" if open_ports else "warning"
     findings = [{"severity": "INFO", "title": "Open TCP port", "detail": f"{row['address']}:{row['port']} accepted a TCP connection."} for row in open_ports]
-    return make_report("TCP Port Scan", target, status, f"Checked {checked} address/port combinations; found {len(open_ports)} open TCP port(s).", {"resolved_addresses": resolved[:4], "ports_requested": sorted(set(ports)), "checked_combinations": checked, "open_ports": open_ports, "timeout_seconds": timeout, "elapsed_seconds": elapsed}, findings, ["TCP connect checks only: no service exploitation, stealth, or UDP scanning.", "Open ports are not automatically vulnerabilities."])
+    notes = ["TCP connect checks only: no service exploitation, stealth, or UDP scanning.", "Open ports are not automatically vulnerabilities."]
+    if len(resolved) > 4:
+        notes.append(f"Target resolved to {len(resolved)} addresses; only the first 4 sorted addresses were checked.")
+    return make_report("TCP Port Scan", target, status, f"Checked {checked} address/port combinations; found {len(open_ports)} open TCP port(s).", {"resolved_addresses": resolved[:4], "resolved_addresses_total": len(resolved), "ports_requested": sorted(set(ports)), "checked_combinations": checked, "open_ports": open_ports, "timeout_seconds": timeout, "elapsed_seconds": elapsed}, findings, notes)

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from noxtrace import __version__
+from noxtrace.witness import attach_seal, manifest_for
 
 
 class ReportWriteError(OSError):
@@ -26,8 +27,13 @@ def make_report(
     findings: list[dict[str, Any]] | None = None,
     notes: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Create a stable report object suitable for text, JSON, or HTML rendering."""
-    return {
+    """Create a stable report object suitable for text, JSON, or HTML rendering.
+
+    Every report carries a Blind-Side Manifest (`manifest`) describing what the
+    module checks and does not check, plus a Witness Seal (`seal`) over the
+    canonical report content.
+    """
+    report = {
         "tool": "NOXTRACE",
         "version": __version__,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -38,7 +44,9 @@ def make_report(
         "findings": findings or [],
         "data": data or {},
         "notes": notes or [],
+        "manifest": manifest_for(module, status),
     }
+    return attach_seal(report)
 
 
 def json_text(report: dict[str, Any]) -> str:
@@ -55,7 +63,12 @@ def _atomic_write(destination: str | Path, payload: str) -> Path:
             prefix=".noxtrace-report-", suffix=".tmp", dir=str(path.parent)
         )
         temporary = Path(temporary_name)
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+        try:
+            stream = os.fdopen(descriptor, "w", encoding="utf-8", newline="\n")
+        except Exception:
+            os.close(descriptor)
+            raise
+        with stream:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import json
+import math
 import re
 import urllib.error
 import urllib.request
@@ -25,6 +26,8 @@ def check_osv(package: str, version: str, ecosystem: str = "PyPI", timeout: floa
         return make_report("OSV Vulnerability Lookup", target, "error", "Package, version, and ecosystem must not contain whitespace or control characters.")
     if eco not in SUPPORTED_ECOSYSTEMS:
         return make_report("OSV Vulnerability Lookup", target, "error", f"Unsupported OSV ecosystem: {eco}.", notes=[f"Supported ecosystems: {', '.join(SUPPORTED_ECOSYSTEMS)}"])
+    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not math.isfinite(timeout) or not 0.5 <= timeout <= 30.0:
+        return make_report("OSV Vulnerability Lookup", target, "error", "Timeout must be a finite number between 0.5 and 30.0 seconds.")
     payload = json.dumps({"package": {"name": name, "ecosystem": eco}, "version": release}).encode("utf-8")
     request = urllib.request.Request(OSV_ENDPOINT, data=payload, headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": f"NOXTRACE/{__version__}"}, method="POST")
     try:
@@ -76,4 +79,6 @@ def check_osv(package: str, version: str, ecosystem: str = "PyPI", timeout: floa
     notes = ["Package name, version, and ecosystem were sent to the public OSV API because this query was explicitly requested.", "A positive result needs manual applicability review; an empty result does not prove the package is vulnerability-free.", "Advisory coverage and version matching depend on upstream records and ecosystem metadata."]
     if malformed_records:
         notes.append(f"Skipped {malformed_records} malformed advisory record(s) returned by OSV.")
-    return make_report("OSV Vulnerability Lookup", target, status, summary, {"package": name, "version": release, "ecosystem": eco, "vulnerability_count": len(vulns), "parsed_advisories": len(advisories), "malformed_records": malformed_records, "advisories": advisories, "source": OSV_ENDPOINT, "network_lookup_performed": True}, findings, notes)
+    if len(vulns) > 500:
+        notes.append(f"Only the first 500 of {len(vulns)} advisory records returned by OSV were processed.")
+    return make_report("OSV Vulnerability Lookup", target, status, summary, {"package": name, "version": release, "ecosystem": eco, "vulnerability_count": len(vulns), "records_truncated": len(vulns) > 500, "parsed_advisories": len(advisories), "malformed_records": malformed_records, "advisories": advisories, "source": OSV_ENDPOINT, "network_lookup_performed": True}, findings, notes)

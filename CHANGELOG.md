@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.0 - 2026-12-19
+
+### Added
+
+- **Blind-Side Manifest:** every report now includes a `manifest` with the module's method, network behavior, `checked` list, `not_checked` list, and `human_review_required` flag. Terminal reports show a condensed `Scope` / `Not checked` view.
+- **Witness Seal:** every report carries a canonical SHA-256 `seal` over all report fields except `seal`, plus a short `NT-...` fingerprint. Error reports are sealed too.
+- **`verify` command:** offline verification of a saved JSON report with optional out-of-band `--fingerprint NT-...` matching. Distinguishes valid (`ok`), missing seal (`warning`), and tampered/malformed/mismatched reports (`error`). Interactive menu entries 18–19 and report-loader size cap (25 MB) included.
+- **`diff` command (Drift Lens):** offline comparison of two saved reports from the same module. Reports added/removed findings, recursive `data` changes, status changes, target changes, list reordering, and input seal mismatches while ignoring `data.elapsed_seconds`. Supports `--json`, `--output`, `--html`, and `--fail-on-findings`.
+- 27 new unit tests covering seals, verification, Drift Lens, CLI exit codes, and audit regressions.
+
+### Fixed
+
+- `web-audit` now requires a finite timeout in the 0.1–30 second range before any request is built.
+- `tls` now requires a finite timeout in the 0.5–30 second range instead of silently clamping invalid values.
+- OSV lookup validates timeout before network use, notes when advisory records beyond the first 500 were skipped, and exposes `records_truncated`.
+- Log triage counts every match while storing at most 1000 match rows, preventing unbounded memory use on large logs and reporting `matches_stored`.
+- Source-code audit rejects boolean limit values and reports `matches_truncated` when the 1000-match cap is reached, with an explicit note.
+- DNS intelligence validates that all requested record types are strings before performing lookups.
+- Drift Lens truncation now keeps input seal-mismatch findings at the top of the report and flags changed targets explicitly.
+
+### Changed
+
+- Version bumped to `0.3.0` in `pyproject.toml` and `src/noxtrace/__init__.py`.
+- README (Turkish), English README, methodology, operations guide, security policy, and this changelog updated for the new features and hardening.
+
 ## 0.2.0 - 2026-11-19
 
 ### Added

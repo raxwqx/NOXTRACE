@@ -32,7 +32,10 @@ def analyze_dns(name: str, record_types: list[str] | None = None) -> dict:
         hostname = _normalize_hostname(name)
     except (TypeError, ValueError) as exc:
         return make_report("DNS Intelligence", str(name), "error", str(exc))
-    requested = [item.upper() for item in (record_types or ["A", "AAAA", "MX", "NS", "TXT"])]
+    raw_types = record_types or ["A", "AAAA", "MX", "NS", "TXT"]
+    if any(not isinstance(item, str) for item in raw_types):
+        return make_report("DNS Intelligence", hostname, "error", "Record types must be strings.")
+    requested = [item.upper() for item in raw_types]
     invalid = sorted(set(requested) - SUPPORTED)
     if invalid:
         return make_report("DNS Intelligence", hostname, "error", f"Unsupported record type(s): {', '.join(invalid)}", notes=[f"Supported types: {', '.join(sorted(SUPPORTED))}"])

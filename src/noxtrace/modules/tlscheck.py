@@ -1,6 +1,7 @@
 """TLS handshake and certificate validation using Python's trusted CA store."""
 
 from __future__ import annotations
+import math
 import re
 import socket
 import ssl
@@ -20,8 +21,10 @@ def inspect_tls(host: str, port: int = 443, timeout: float = 4.0) -> dict:
         or not 1 <= port <= 65535
         or not isinstance(timeout, (int, float))
         or isinstance(timeout, bool)
+        or not math.isfinite(timeout)
+        or not 0.5 <= timeout <= 30.0
     ):
-        return make_report("TLS Inspection", str(host), "error", "Provide a hostname/IP and a port in range 1-65535.")
+        return make_report("TLS Inspection", str(host), "error", "Provide a hostname/IP, a port in range 1-65535, and a timeout between 0.5 and 30 seconds.")
     try:
         context = ssl.create_default_context()
         with socket.create_connection((hostname, port), timeout=max(1.0, min(timeout, 10.0))) as raw:
