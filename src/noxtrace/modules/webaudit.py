@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import math
 import re
 import socket
 import urllib.error
@@ -32,8 +33,11 @@ def audit_url(url: str, timeout: float = 5.0) -> dict:
         return make_report("Web Security Audit", "", "error", "Enter an absolute HTTP or HTTPS URL.")
     if _CONTROL.search(raw):
         return make_report("Web Security Audit", "[invalid URL]", "error", "URL must not contain whitespace or terminal control characters.")
-    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool):
-        return make_report("Web Security Audit", raw, "error", "Timeout must be numeric.")
+    if (
+        not isinstance(timeout, (int, float)) or isinstance(timeout, bool)
+        or not math.isfinite(timeout) or not 0.1 <= timeout <= 30.0
+    ):
+        return make_report("Web Security Audit", raw, "error", "Timeout must be a finite number between 0.1 and 30.0 seconds.")
     try:
         parsed = urlsplit(raw)
         port = parsed.port

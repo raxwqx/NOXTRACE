@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Sequence
 
 from noxtrace import __version__
+from noxtrace.drift import compare_report_files
 from noxtrace.modules.casenote import create_case_note
 from noxtrace.modules.codeaudit import audit_source
 from noxtrace.modules.dnsintel import analyze_dns
@@ -30,6 +31,7 @@ from noxtrace.modules.urlintel import analyze_url
 from noxtrace.modules.webaudit import audit_url
 from noxtrace.reporting import ReportWriteError, json_text, make_report, write_html, write_json
 from noxtrace.ui import P, banner, print_report, prompt_authorization
+from noxtrace.verify import verify_report_file
 
 
 def project_root() -> Path:
@@ -106,6 +108,11 @@ def build_parser() -> argparse.ArgumentParser:
     add_report_options(p)
     p = sub.add_parser("case-note", help="create a structured observation report")
     p.add_argument("case_name"); p.add_argument("observation", nargs="+"); add_report_options(p)
+    p = sub.add_parser("verify", help="verify a saved NOXTRACE JSON report's Witness Seal offline")
+    p.add_argument("path"); p.add_argument("--fingerprint", metavar="NT-...", help="expected out-of-band seal fingerprint")
+    add_report_options(p)
+    p = sub.add_parser("diff", help="compare two saved NOXTRACE JSON reports offline (Drift Lens)")
+    p.add_argument("old_report"); p.add_argument("new_report"); add_report_options(p)
     sub.add_parser("engines", help="show available polyglot engine sources and local compilers")
     p = sub.add_parser("engine", help="run an optional Go/Rust/C/Java/Bash engine")
     engine_sub = p.add_subparsers(dest="engine_command", required=True)
@@ -220,13 +227,14 @@ def _interactive() -> int:
             "TCP port scan (authorized target only)", "Web security headers (single HEAD request)",
             "TLS certificate inspection", "File fingerprint", "Local log triage",
             "Source-code pattern audit", "Java/Maven dependency inventory", "IOC syntax classifier", "Password test-value audit",
-            "Local system information", "Case note", "OSV known-vulnerability lookup (online)", "Polyglot engine status", "Exit",
+            "Local system information", "Case note", "OSV known-vulnerability lookup (online)",
+            "Polyglot engine status", "Verify report Witness Seal", "Compare two reports (Drift Lens)", "Exit",
         ]
         for idx, label in enumerate(options, 1):
             print(f"  {P.blue}[{idx:02d}]{P.reset} {label}")
         try:
             choice = input(f"\n  {P.white}noxtrace > {P.reset}").strip()
-            if choice in {"18", "0", "q", "quit", "exit"}:
+            if choice in {"20", "0", "q", "quit", "exit"}:
                 print("\n  Trace responsibly. Stay curious.\n"); return 0
             if choice == "1":
                 report = analyze_ip(input("  IP: ").strip(), input("  Request PTR lookup? [y/N]: ").strip().lower() == "y")
@@ -262,6 +270,14 @@ def _interactive() -> int:
                 report = check_osv(package, version, ecosystem)
             elif choice == "17":
                 print(json_text(engine_status())); input("  Press Enter to return..."); continue
+            elif choice == "18":
+                path = input("  Report JSON path: ").strip()
+                expected = input("  Expected fingerprint [optional]: ").strip() or None
+                report = verify_report_file(path, expected)
+            elif choice == "19":
+                old_path = input("  Old report JSON path: ").strip()
+                new_path = input("  New report JSON path: ").strip()
+                report = compare_report_files(old_path, new_path)
             else:
                 print("  Choose one of the listed numbers.\n"); continue
             print_report(report)
@@ -317,6 +333,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         value = args.value if args.value is not None else getpass.getpass("Enter a TEST phrase (not a real/reused password; input hidden): ")
         report = audit_password(value)
     elif args.command == "case-note": report = create_case_note(args.case_name, " ".join(args.observation))
+    elif args.command == "verify": report = verify_report_file(args.path, args.fingerprint)
+    elif args.command == "diff": report = compare_report_files(args.old_report, args.new_report)
     else: parser.print_help(); return 0
     return display_report(report, args)
 

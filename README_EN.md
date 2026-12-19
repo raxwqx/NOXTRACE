@@ -49,6 +49,8 @@ The goal is not to promise that one tool can find every vulnerability. It is to 
 | 📑 **Reporting** | Human-readable terminal output, JSON export and standalone styled HTML reports. | Local file output. |
 | ⚙️ **Automation exit status** | `--fail-on-findings` returns exit code `3` when a report contains findings; command errors return `2`. | None. |
 | 🧰 **Polyglot engines** | Optional Go TCP scanner, Rust classic-PCAP inventory, C system snapshot, Java Maven inventory, Bash lab readiness check. | Depends on selected engine; PCAP/system checks are local-only. |
+| 🪪 **Blind-Side Manifest & Witness Seal** | Every report declares what the module checked and did not check (`manifest`) and carries a SHA-256 seal over its canonical content (`seal`, with an `NT-...` fingerprint). | None; fully local. |
+| 🧭 **Report Verification & Drift Lens** | Verifies a saved JSON report's seal (optionally against an out-of-band `NT-...` fingerprint) and compares findings, data, status, and target changes between two saved reports offline. | None. |
 
 A missing header, open port, old dependency pattern, or syntax flag is **not automatically a confirmed vulnerability**. Results are review leads, not a substitute for expert validation.
 
@@ -221,6 +223,27 @@ noxtrace web-audit https://example.com --authorized --html reports/web-audit.htm
 
 Review reports before sharing. They can include target hostnames, local metadata, file paths, or text you supplied.
 
+### Blind-Side Manifest, Witness Seal, and report verification
+
+Every report now contains two additional fields:
+
+- **`manifest` (Blind-Side Manifest):** a scope card describing the module's method, the checks it performed (`checked`), and what it deliberately does not check (`not_checked`). The terminal view shows it as `Scope` and `Not checked` lines.
+- **`seal` (Witness Seal):** a SHA-256 digest of the entire report body (excluding `seal`) over canonical JSON, a short `NT-...` fingerprint, and the algorithm/canonicalization identifiers.
+
+```bash
+# Verify a saved report seal and an optional out-of-band fingerprint
+noxtrace verify reports/dns.json
+noxtrace verify reports/dns.json --fingerprint NT-ABCDEF123456
+
+# Compare two saved reports offline (Drift Lens)
+noxtrace diff reports/scan-before.json reports/scan-after.json
+noxtrace diff reports/scan-before.json reports/scan-after.json --json --fail-on-findings
+```
+
+**Limit of the seal:** the Witness Seal is an unkeyed integrity check. It detects edits made without recomputing the seal, but anyone who rewrites a report can recompute it. For a stronger check, record the `NT-...` fingerprint separately (for example in a ticket) and compare it with `--fingerprint`. A report whose contents no longer match its seal returns an error status and exit code `2` from `verify`; a legacy report with no seal is reported as `warning` and returns `3` only when `--fail-on-findings` is set.
+
+**Drift Lens:** compares two NOXTRACE JSON reports from the same module. It reports added/removed findings, changes under `data`, status transitions, and target changes. Timing-only fields such as `data.elapsed_seconds` are ignored so repeated scans stay comparable. If either input report's seal fails verification, Drift Lens adds a high-severity mismatch finding. Any drift or integrity mismatch makes the report `warning`, so `--fail-on-findings` returns `3`. Comparing different modules returns an error report.
+
 ### Automation exit codes
 
 Every report-producing command accepts `--fail-on-findings`:
@@ -296,6 +319,7 @@ GitHub Actions runs Python compilation and unit tests on Ubuntu, Windows, and ma
 - JSON/HTML reports are written atomically; invalid report paths return a clear error instead of a traceback. Terminal output strips control sequences from untrusted values.
 - Log triage returns matching line numbers/rule names rather than full matching content.
 - Password audit accepts only a local test value and deliberately never stores/prints the supplied secret. Prefer a made-up phrase.
+- Every report includes a scope manifest and a SHA-256 Witness Seal. The seal is an unkeyed integrity check, not a digital signature or proof of authorship; record the `NT-...` fingerprint separately when you need out-of-band confirmation.
 - Remove tokens, passwords, private details, and sensitive file paths before sharing reports.
 - Heuristic output requires human validation. OSV checks query published upstream records but do not prove runtime exploitability. This project does not claim complete vulnerability detection.
 
@@ -320,6 +344,9 @@ NOXTRACE/
 ├── src/noxtrace/          # Python CLI and modular analyzers
 │   ├── intro.py           # Offline animated terminal splash player
 │   ├── intro_frames.ansi  # Pre-rendered frames (no Pillow needed at runtime)
+│   ├── witness.py         # Blind-Side Manifest, Witness Seal, size-capped report loader
+│   ├── verify.py          # Offline seal/fingerprint verification
+│   ├── drift.py           # Offline report comparison (Drift Lens)
 │   └── modules/           # IP, DNS, ports, web, TLS, code, logs, hashes, etc.
 ├── tests/                 # Offline unit tests
 ├── install.sh

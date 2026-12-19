@@ -43,7 +43,11 @@ def audit_source(path_value: str, max_files: int = 5000, max_file_bytes: int = 2
         root = Path(path_value).expanduser().resolve()
     except (OSError, RuntimeError, ValueError, TypeError) as exc:
         return make_report("Source Code Audit", str(path_value), "error", f"Could not open the supplied path: {exc}")
-    if not isinstance(max_files, int) or not isinstance(max_file_bytes, int) or max_files < 1 or max_file_bytes < 1:
+    if (
+        not isinstance(max_files, int) or isinstance(max_files, bool)
+        or not isinstance(max_file_bytes, int) or isinstance(max_file_bytes, bool)
+        or max_files < 1 or max_file_bytes < 1
+    ):
         return make_report("Source Code Audit", str(root), "error", "File and byte limits must be positive integers.")
     try:
         if not root.exists():
@@ -85,8 +89,11 @@ def audit_source(path_value: str, max_files: int = 5000, max_file_bytes: int = 2
             break
     findings = [{"severity": item["severity"], "title": item["title"], "detail": f"{item['file']}:{item['line']} — {item['detail']}"} for item in matches]
     status = "warning" if matches or skipped_large else "ok"
-    summary = f"Reviewed {scanned_files} source file(s), found {len(matches)} pattern match(es)."
+    truncated = len(matches) >= 1000
+    summary = f"Reviewed {scanned_files} source file(s), found {'at least ' if truncated else ''}{len(matches)} pattern match(es)."
     notes = ["Static pattern review only: matches can be false positives and clean results do not prove code is secure.", "Source-line text is not copied into the report, which helps reduce accidental disclosure of secrets."]
+    if truncated:
+        notes.append("Match collection stopped at the 1000-match report cap; remaining matches were not reviewed.")
     if skipped_large:
         notes.append(f"Skipped {skipped_large} file(s) larger than {max_file_bytes} bytes.")
-    return make_report("Source Code Audit", str(root), status, summary, {"files_scanned": scanned_files, "matches_count": len(matches), "skipped_large_files": skipped_large, "max_file_bytes": max_file_bytes, "matches": matches}, findings, notes)
+    return make_report("Source Code Audit", str(root), status, summary, {"files_scanned": scanned_files, "matches_count": len(matches), "matches_truncated": truncated, "skipped_large_files": skipped_large, "max_file_bytes": max_file_bytes, "matches": matches}, findings, notes)

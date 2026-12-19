@@ -62,6 +62,15 @@ def print_report(report: dict[str, Any]) -> None:
     print(f"  Target  : {_safe_text(report.get('target', '-'))}")
     print(f"  Status  : {color}{status}{P.reset}")
     print(f"  Summary : {_safe_text(report.get('summary', '-'))}")
+    seal = report.get("seal")
+    if isinstance(seal, dict) and seal.get("fingerprint"):
+        print(f"  Seal    : {_safe_text(seal.get('fingerprint'))}  {P.gray}(NT- fingerprint of report content){P.reset}")
+    manifest = report.get("manifest")
+    if isinstance(manifest, dict):
+        print(f"  Scope   : {_safe_text(manifest.get('method', '-'))} | network: {_safe_text(manifest.get('network', '-'))}")
+        excluded = manifest.get("not_checked")
+        if isinstance(excluded, list) and excluded:
+            print(f"  {P.gray}Not checked: {'; '.join(_safe_text(item) for item in excluded)}{P.reset}")
     findings = report.get("findings") or []
     for item in findings:
         if not isinstance(item, dict):

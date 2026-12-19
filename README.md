@@ -69,6 +69,8 @@ Program açılırken terminalde ayrı bir açılış animasyonu oynar. README'de
 | **Case Notes & Reports** | Araştırmacı notlarını yapılandırır; terminal, JSON ve bağımsız HTML raporu üretir. | Rapor dosyaları yerel olarak yazılır. |
 | **Otomasyon Çıkış Durumu** | `--fail-on-findings` ile bulgu içeren raporlarda `3`, komut hatasında `2`, bulgusuz tamamlanan raporda `0` çıkış kodu döner. | Hayır. |
 | **Polyglot Engines** | Go TCP taraması, Rust klasik-PCAP envanteri, C sistem özeti, Java Maven envanteri ve Bash laboratuvar kontrolü. | Seçilen motora bağlıdır; bazıları tamamen yereldir. |
+| **Blind-Side Manifest & Witness Seal** | Her rapor, modülün neyi kontrol ettiğini ve neyi etmediğini açıkça yazan bir kapsam kartı (`manifest`) ve tüm rapor içeriğini kapatan bir SHA-256 mührü (`seal`, `NT-...` parmak izi) taşır. | Hayır; tamamen yereldir. |
+| **Report Verification & Drift Lens** | Kaydedilmiş bir JSON raporun mührünü (isteğe bağlı harici `NT-...` parmak iziyle) doğrular; iki rapor arasındaki bulgu, veri, durum ve hedef değişimini çevrimdışı olarak karşılaştırır. | Hayır. |
 
 **Önemli:** Eksik bir HTTP başlığı, açık bir port veya kodda eşleşen bir örüntü tek başına doğrulanmış bir güvenlik açığı değildir. Sonuçlar, insan tarafından incelenmesi gereken ipuçlarıdır. Hiçbir araç bütün güvenlik açıklarını bulmayı garanti edemez.
 
@@ -347,6 +349,27 @@ noxtrace web-audit https://YOUR-LAB-HOST --authorized --html reports/web-audit.h
 
 Raporları paylaşmadan önce gözden geçir. Hedef adresi, dosya yolu veya kendi girdiğin araştırma notları gibi bilgiler içerebilirler. `reports/` klasörünü ve rapor dosyalarını paylaşma kararı sana aittir.
 
+### Blind-Side Manifest, Witness Seal ve rapor doğrulama
+
+Her rapor iki yeni alan taşır:
+
+- **`manifest` (Blind-Side Manifest):** Modülün yöntemini, hangi kontrolleri yaptığını (`checked`) ve bilinçli olarak yapmadıklarını (`not_checked`) özetleyen kapsam kartıdır. Terminal çıktısında `Scope` ve `Not checked` satırları olarak da görünür.
+- **`seal` (Witness Seal):** `seal` alanı hariç tüm rapor gövdesinin kanonik JSON üzerinden SHA-256 özeti, kısa `NT-...` parmak izi ve algoritma bilgisidir.
+
+```bash
+# Kaydedilmiş raporun mührünü ve isteğe bağlı harici parmak izini doğrula
+noxtrace verify reports/dns.json
+noxtrace verify reports/dns.json --fingerprint NT-ABCDEF123456
+
+# İki kaydedilmiş rapor arasındaki değişimi karşılaştır (Drift Lens)
+noxtrace diff reports/scan-before.json reports/scan-after.json
+noxtrace diff reports/scan-before.json reports/scan-after.json --json --fail-on-findings
+```
+
+**Mührün sınırı:** Witness Seal anahtarsız bir bütünlük denetimidir; rastgele/yanlışlıkla değişikliği ve mührü yeniden hesaplamadan yapılan düzenlemeleri yakalar. Raporu tamamen yeniden yazan biri mührü de yeniden hesaplayabilir. Daha güçlü bir dış doğrulama için `NT-...` parmak izini rapordan ayrı bir yere (örneğin bir bilet/kayıt sistemine) not et ve `--fingerprint` ile karşılaştır. İçeriği mührüyle uyuşmayan veya bozuk bir rapor `verify` komutunda hata durumunda `2` çıkış kodu verir; mührü hiç olmayan eski raporlar `warning` durumunda raporlanır ve `--fail-on-findings` ile `3` döndürür.
+
+**Drift Lens:** Yalnızca aynı modüle ait iki NOXTRACE JSON raporunu karşılaştırır. Eklenen/kaldırılan bulguları, `data` alanındaki farkları, durum değişimini ve hedef değişimini raporlar. `data.elapsed_seconds` gibi yalnızca zamanlamaya bağlı alanlar yok sayılır; böylece tekrarlanan taramalar gürültü üretmeden karşılaştırılabilir. Girdi raporlarından birinin mührü bozuksa bu durum ayrıca yüksek öncelikli bulgu olarak işaretlenir. Fark varsa rapor `warning` durumundadır; `--fail-on-findings` ile çıkış kodu `3` olur.
+
 ### Otomasyon çıkış kodları
 
 Rapor üreten tüm komutlar `--fail-on-findings` seçeneğini kabul eder:
@@ -430,6 +453,9 @@ NOXTRACE/
 │   ├── intro_frames.ansi        # Çevrimdışı terminal animasyonu kareleri
 │   ├── cli.py                   # Komutlar ve etkileşimli menü
 │   ├── reporting.py             # JSON/HTML raporlama
+│   ├── witness.py               # Blind-Side Manifest, Witness Seal, güvenli rapor yükleyici
+│   ├── verify.py                # Çevrimdışı mühür/parmak izi doğrulama
+│   ├── drift.py                 # Çevrimdışı rapor karşılaştırma (Drift Lens)
 │   └── ui.py                    # Koyu tema ve terminal bileşenleri
 ├── tests/
 ├── install.sh
@@ -490,6 +516,7 @@ Dar terminal penceresi, `NO_COLOR` değişkeni veya `TERM=dumb` gibi ortam ayarl
 - Dosya hash'leri ve kaynak kodu incelemesi yerel çalışır; dosyalar yüklenmez.
 - OSV sorgusu yalnızca açıkça `--online` verildiğinde seçilen paket koordinatlarını OSV.dev'e gönderir.
 - Parola denetimini yalnızca uydurma/test değeriyle kullan.
+- Her rapor kapsam kartı (`manifest`) ve SHA-256 tabanlı Witness Seal taşır. Mühür anahtarsız bir bütünlük kontrolüdür; dijital imza veya yazar kimliği kanıtı değildir. Harici doğrulama için `NT-...` parmak izini ayrıca kaydet.
 - Raporlarda kişisel veya gizli bilgiler bulunup bulunmadığını paylaşmadan önce kontrol et.
 - Bu proje DDoS, gizlenme, kimlik bilgisi çalma veya otomatik açık istismarı gerçekleştirmez.
 - Heuristik bulgular uzman incelemesi gerektirir; temiz sonuç, sistemin tamamen güvenli olduğunu göstermez.
