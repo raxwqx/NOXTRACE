@@ -5,6 +5,7 @@ import math
 import re
 import socket
 import ssl
+from noxtrace.modules.urlintel import normalize_url_host
 from noxtrace.reporting import make_report
 
 _CONTROL = re.compile(r"[\x00-\x20\x7f-\x9f]")
@@ -16,7 +17,14 @@ def inspect_tls(host: str, port: int = 443, timeout: float = 4.0) -> dict:
         not hostname
         or len(hostname) > 253
         or _CONTROL.search(hostname)
-        or not isinstance(port, int)
+    ):
+        return make_report("TLS Inspection", str(host), "error", "Provide a hostname/IP, a port in range 1-65535, and a timeout between 0.5 and 30 seconds.")
+    try:
+        hostname = normalize_url_host(hostname)
+    except ValueError as exc:
+        return make_report("TLS Inspection", str(host), "error", f"Invalid hostname: {exc}")
+    if (
+        not isinstance(port, int)
         or isinstance(port, bool)
         or not 1 <= port <= 65535
         or not isinstance(timeout, (int, float))
