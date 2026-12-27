@@ -154,8 +154,9 @@ def display_report(report: dict, args: argparse.Namespace) -> int:
 
 def engine_status() -> dict:
     root = project_root()
+    python_command = "python3" if shutil.which("python3") else "python"
     commands = {
-        "Python": ("python3", "Main CLI and analysis modules"),
+        "Python": (python_command, "Main CLI and analysis modules"),
         "Go": ("go", "Optional bounded TCP scanner"),
         "Rust": ("cargo", "Optional offline classic-PCAP metadata engine"),
         "C": ("cc", "Optional local system snapshot"),

@@ -2,14 +2,17 @@
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
-if ! command -v python3 >/dev/null 2>&1; then echo "Python 3 is required." >&2; exit 1; fi
+if command -v python3 >/dev/null 2>&1; then PYTHON=python3
+elif command -v python >/dev/null 2>&1; then PYTHON=python
+else echo "Python 3 is required." >&2; exit 1
+fi
 if [[ "${1:-}" == "--help" ]]; then
   echo "Usage: ./install.sh [--dns]"
   echo "Core launcher installation is local-only. --dns installs optional dnspython in a project venv."
   exit 0
 fi
 if [[ "${1:-}" == "--dns" ]]; then
-  python3 -m venv .venv
+  "$PYTHON" -m venv .venv
   "$ROOT/.venv/bin/python" -m pip install -e '.[dns]'
 fi
 USER_BIN="$HOME/.local/bin"

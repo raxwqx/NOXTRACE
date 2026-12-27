@@ -29,3 +29,39 @@ func TestParsePortsRejectsBadPort(t *testing.T) {
 		t.Fatal("expected invalid port to be rejected")
 	}
 }
+
+func TestParsePortsRejectsEmptyElement(t *testing.T) {
+	if _, err := parsePorts("80,,443"); err == nil {
+		t.Fatal("expected empty element to be rejected")
+	}
+}
+
+func TestParsePortsRejectsReversedRange(t *testing.T) {
+	if _, err := parsePorts("100-10"); err == nil {
+		t.Fatal("expected reversed range to be rejected")
+	}
+}
+
+func TestParsePortsRejectsNonNumeric(t *testing.T) {
+	if _, err := parsePorts("abc"); err == nil {
+		t.Fatal("expected non-numeric port to be rejected")
+	}
+}
+
+func TestParsePortsRejectsOutOfRange(t *testing.T) {
+	for _, spec := range []string{"0", "70000", "1,0"} {
+		if _, err := parsePorts(spec); err == nil {
+			t.Fatalf("expected out-of-range port to be rejected: %s", spec)
+		}
+	}
+}
+
+func TestParsePortsAcceptsSinglePort(t *testing.T) {
+	ports, err := parsePorts("443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ports) != 1 || ports[0] != 443 {
+		t.Fatalf("got %v, want [443]", ports)
+	}
+}

@@ -9,7 +9,7 @@ for cmd in python3 git cc go rustc cargo java javac openssl; do
   if command -v "$cmd" >/dev/null 2>&1; then printf '  [ OK ] %-10s %s\n' "$cmd" "$(command -v "$cmd")";
   else printf '  [ -- ] %-10s not installed (optional engine/tool)\n' "$cmd"; fi
 done
-printf '\nPython: '; python3 --version 2>&1 || true
+printf '\nPython: '; if command -v python3 >/dev/null 2>&1; then python3 --version 2>&1; else python --version 2>&1; fi || true
 printf 'Git: '; git --version 2>&1 || true
 printf 'Kernel: '; uname -sr 2>/dev/null || true
 printf '\n%sNo packages were installed and no network request was made.%s\n' "$GRAY" "$RESET"
