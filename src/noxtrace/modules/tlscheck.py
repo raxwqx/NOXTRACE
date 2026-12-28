@@ -35,7 +35,7 @@ def inspect_tls(host: str, port: int = 443, timeout: float = 4.0) -> dict:
         return make_report("TLS Inspection", str(host), "error", "Provide a hostname/IP, a port in range 1-65535, and a timeout between 0.5 and 30 seconds.")
     try:
         context = ssl.create_default_context()
-        with socket.create_connection((hostname, port), timeout=max(1.0, min(timeout, 10.0))) as raw:
+        with socket.create_connection((hostname, port), timeout=timeout) as raw:
             with context.wrap_socket(raw, server_hostname=hostname) as secured:
                 try:
                     cert = secured.getpeercert() or {}

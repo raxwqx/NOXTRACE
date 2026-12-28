@@ -8,22 +8,36 @@ from noxtrace.reporting import make_report
 
 _CONTROL = re.compile(r"[\x00-\x20\x7f-\x9f]")
 _BAD_PERCENT = re.compile(r"%(?![0-9A-Fa-f]{2})")
+_HOST_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
 
 def normalize_url_host(host: str) -> str:
-    if not host:
+    if not isinstance(host, str) or not host:
         raise ValueError("URL must contain a hostname.")
+    if _CONTROL.search(host):
+        raise ValueError("URL hostname must not contain whitespace or control characters.")
     candidate = host[:-1] if host.endswith(".") else host
     if not candidate or candidate.endswith("."):
         raise ValueError("URL hostname must not end with multiple dots.")
+    if candidate.startswith("[") or candidate.endswith("]"):
+        if not (candidate.startswith("[") and candidate.endswith("]")):
+            raise ValueError("URL hostname has mismatched brackets.")
+        try:
+            return str(ipaddress.IPv6Address(candidate[1:-1]))
+        except ValueError as exc:
+            raise ValueError("URL hostname has an invalid bracketed IPv6 literal.") from exc
     try:
         return str(ipaddress.ip_address(candidate))
     except ValueError:
         pass
     try:
-        return candidate.encode("idna").decode("ascii").lower()
+        ascii_host = candidate.encode("idna").decode("ascii").lower()
     except UnicodeError as exc:
         raise ValueError("URL hostname could not be normalized with IDNA.") from exc
+    labels = ascii_host.split(".")
+    if len(ascii_host) > 253 or not labels or any(not _HOST_LABEL.fullmatch(label) for label in labels):
+        raise ValueError("URL hostname is not a valid DNS hostname.")
+    return ascii_host
 
 
 def analyze_url(value: str) -> dict:

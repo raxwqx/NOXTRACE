@@ -28,10 +28,12 @@ def triage_log(path_value: str, max_lines: int = 200_000) -> dict:
         results = []
         match_count = 0
         scanned = 0
+        truncated = False
         with path.open("r", encoding="utf-8", errors="replace") as stream:
             for line_number, line in enumerate(stream, 1):
                 if line_number > max_lines:
-                    return make_report("Log Triage", str(path), "warning", f"Stopped at the safety limit of {max_lines} lines.", {"lines_scanned": scanned, "match_count": match_count, "matches_stored": len(results), "matches": results})
+                    truncated = True
+                    break
                 scanned = line_number
                 for rule_id, pattern, label in _RULES:
                     if pattern.search(line):
@@ -42,8 +44,15 @@ def triage_log(path_value: str, max_lines: int = 200_000) -> dict:
     except (OSError, ValueError) as exc:
         return make_report("Log Triage", str(path), "error", f"Could not read log: {exc}")
     findings = [{"severity": "REVIEW", "title": item["title"], "detail": f"Rule {item['rule']} matched at line {item['line']}."} for item in results]
-    status = "warning" if match_count else "ok"
+    status = "warning" if match_count or truncated else "ok"
     notes = ["Only matching line numbers and rule names are reported to reduce exposure of sensitive log content.", "Heuristic matches require analyst review and are not proof of compromise."]
+    if truncated:
+        notes.append(f"Stopped at the safety limit of {max_lines} lines; later lines were not reviewed.")
     if match_count > len(results):
         notes.append(f"Only the first {len(results)} match records were stored; match_count covers the full scanned log.")
-    return make_report("Log Triage", str(path), status, f"Scanned {scanned} lines and found {match_count} rule match(es).", {"lines_scanned": scanned, "match_count": match_count, "matches_stored": len(results), "matches": results}, findings, notes)
+    summary = (
+        f"Stopped at the safety limit of {max_lines} lines after {scanned} line(s); found {match_count} rule match(es)."
+        if truncated
+        else f"Scanned {scanned} lines and found {match_count} rule match(es)."
+    )
+    return make_report("Log Triage", str(path), status, summary, {"lines_scanned": scanned, "truncated": truncated, "match_count": match_count, "matches_stored": len(results), "matches": results}, findings, notes)

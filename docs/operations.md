@@ -6,11 +6,10 @@
 ./noxtrace
 ```
 
-Or install into a local environment:
+Or install the command name into a local user launcher:
 
 ```bash
 ./install.sh
-source .venv/bin/activate
 noxtrace --help
 ```
 
@@ -68,7 +67,7 @@ noxtrace verify reports/dns.json --fingerprint NT-ABCDEF123456
 noxtrace diff reports/scan-before.json reports/scan-after.json
 ```
 
-`verify` returns `2` when the seal or expected fingerprint does not match, and `3` for a seal-less legacy report only when `--fail-on-findings` is supplied. `diff` returns `0` when no drift is found, `2` on invalid input, and `3` with `--fail-on-findings` when drift or an input seal mismatch is reported. Record the `NT-...` fingerprint outside the report itself if you need an out-of-band integrity check; the seal is unkeyed and not a digital signature.
+`verify` returns `2` when the seal or expected fingerprint does not match, and `3` for a seal-less legacy report only when `--fail-on-findings` is supplied. `diff` returns `0` when no drift is found, `2` on invalid input, and `3` with `--fail-on-findings` when drift or an input seal mismatch is reported. A seal mismatch counts as drift: `data.identical` is `false`, `data.drift_count` includes it, and the summary names the failed seal. Record the `NT-...` fingerprint outside the report itself if you need an out-of-band integrity check; the seal is unkeyed and not a digital signature.
 
 ## Report integrity and drift
 
@@ -79,4 +78,6 @@ noxtrace diff reports/scan-before.json reports/scan-after.json
 
 ## Input limits
 
-NOXTRACE rejects whitespace and terminal control characters in DNS names, domains, URLs, scan targets, TLS hosts, and OSV coordinates. It also caps Maven XML input at 5 MB, log triage at an explicit positive line limit (storing at most 1000 match records), source review at `--max-files` and 1000 matches, saved-report reads at 25 MB, and TCP scans at 256 unique ports. `web-audit` timeouts must be finite and between 0.1 and 30 seconds; TLS timeouts must be between 0.5 and 30 seconds. These are safety limits, not a substitute for authorization.
+NOXTRACE rejects whitespace and terminal control characters in DNS names, domains, URLs, scan targets, TLS hosts, and OSV coordinates. URL hosts must also be valid DNS labels or IP literals; malformed bracketed IPv6 literals are rejected. It caps Maven XML input at 5 MB, log triage at an explicit positive line limit (storing at most 1000 match records), source review at `--max-files` and 1000 matches, saved-report reads at 25 MB, and TCP scans at 256 unique ports and four resolved addresses. Log triage at the line limit returns `warning` with `data.truncated: true` and explanatory notes; source audit sets `matches_truncated` only when matches exceed the 1000-match cap. TCP port lists reject booleans, and duplicate ports are removed and sorted before scanning. `web-audit` timeouts must be finite and between 0.1 and 30 seconds; TLS timeouts must be between 0.5 and 30 seconds. Validated timeout values are used directly rather than silently clamped. These are safety limits, not a substitute for authorization.
+
+Cookie flags in `web-audit` are parsed as exact attribute names rather than substring matches, so a cookie value or attribute such as `SecureFlag=1` is not treated as `Secure`, while spaceless forms such as `;SameSite=Lax` are still recognized. The Go engine also deduplicates and deterministically sorts resolved addresses (IPv4 before IPv6) and notes when only the first four addresses are checked.

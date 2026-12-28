@@ -174,16 +174,19 @@ def compare_reports(
 
     old_summary = _report_summary(old_label, old)
     new_summary = _report_summary(new_label, new)
+    seal_mismatches = [
+        label
+        for label, summary in ((old_label, old_summary), (new_label, new_summary))
+        if summary["seal_present"] and summary["seal_valid"] is False
+    ]
+    seal_mismatch = bool(seal_mismatches)
     drift_count = (
         len(added_findings)
         + len(removed_findings)
         + changes.total
         + (1 if status_change else 0)
         + (1 if target_changed else 0)
-    )
-    seal_mismatch = any(
-        summary["seal_present"] and summary["seal_valid"] is False
-        for summary in (old_summary, new_summary)
+        + len(seal_mismatches)
     )
 
     findings: list[dict[str, Any]] = []
@@ -258,6 +261,8 @@ def compare_reports(
             f"{changes.total} data change(s), status_changed={bool(status_change)}, "
             f"target_changed={target_changed}."
         )
+        if seal_mismatch:
+            summary += f" {len(seal_mismatches)} input report(s) failed Witness Seal verification."
     data = {
         "old": old_summary,
         "new": new_summary,

@@ -4,12 +4,16 @@
   Target  : 127.0.0.1
   Status  : WARNING
   Summary : Checked 3 address/port combinations; found 0 open TCP port(s).
+  Seal    : NT-E00C76A9A02E  (NT- fingerprint of report content)
+  Scope   : bounded active TCP connect checks | network: authorized target only; up to 4 resolved addresses and up to 256 ports
+  Not checked: UDP ports; service or version fingerprinting; exploitation; stealth or evasion; definitive firewall state
   Resolved addresses    : ['127.0.0.1']
+  Resolved addresses total: 1
   Ports requested       : [22, 80, 443]
   Checked combinations  : 3
   Open ports            : []
   Timeout seconds       : 0.1
-  Elapsed seconds       : 0.005
+  Elapsed seconds       : 0.001
   Note: TCP connect checks only: no service exploitation, stealth, or UDP scanning.
   Note: Open ports are not automatically vulnerabilities.
-  UTC: 2026-10-16T19:16:20+00:00
+  UTC: 2026-12-28T18:56:57+00:00

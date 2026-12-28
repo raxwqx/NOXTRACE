@@ -207,6 +207,9 @@ class DriftLensTests(unittest.TestCase):
         self.assertEqual(result["status"], "warning")
         self.assertEqual(result["findings"][0]["title"], "Input report seal mismatch: new")
         self.assertIn("failed Witness Seal", " ".join(result["notes"]))
+        self.assertFalse(result["data"]["identical"])
+        self.assertEqual(result["data"]["drift_count"], 1)
+        self.assertIn("failed Witness Seal", result["summary"])
 
     def test_file_comparison(self):
         with tempfile.TemporaryDirectory() as td:
@@ -287,6 +290,9 @@ class AuditRegressionTests(unittest.TestCase):
         self.assertEqual(report["status"], "warning")
         self.assertEqual(report["data"]["lines_scanned"], 2)
         self.assertEqual(report["data"]["match_count"], 2)
+        self.assertTrue(report["data"]["truncated"])
+        self.assertEqual(len(report["findings"]), 2)
+        self.assertTrue(any("safety limit of 2 lines" in note for note in report["notes"]))
 
     def test_code_audit_rejects_boolean_limits_and_reports_truncation(self):
         self.assertEqual(audit_source("README.md", max_files=True)["status"], "error")

@@ -62,6 +62,7 @@ def audit_source(path_value: str, max_files: int = 5000, max_file_bytes: int = 2
     matches = []
     scanned_files = 0
     skipped_large = 0
+    truncated = False
     for path in files:
         try:
             if path.stat().st_size > max_file_bytes:
@@ -77,19 +78,21 @@ def audit_source(path_value: str, max_files: int = 5000, max_file_bytes: int = 2
                 continue
             for severity, title, pattern, detail in RULES:
                 if pattern.search(line):
+                    if len(matches) >= 1000:
+                        truncated = True
+                        break
                     try:
                         display_path = str(path.relative_to(root if root.is_dir() else root.parent))
                     except ValueError:
                         display_path = path.name
                     matches.append({"severity": severity, "title": title, "file": display_path, "line": line_number, "rule_id": re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_"), "detail": detail})
                     break
-            if len(matches) >= 1000:
+            if truncated:
                 break
-        if len(matches) >= 1000:
+        if truncated:
             break
     findings = [{"severity": item["severity"], "title": item["title"], "detail": f"{item['file']}:{item['line']} — {item['detail']}"} for item in matches]
     status = "warning" if matches or skipped_large else "ok"
-    truncated = len(matches) >= 1000
     summary = f"Reviewed {scanned_files} source file(s), found {'at least ' if truncated else ''}{len(matches)} pattern match(es)."
     notes = ["Static pattern review only: matches can be false positives and clean results do not prove code is secure.", "Source-line text is not copied into the report, which helps reduce accidental disclosure of secrets."]
     if truncated:
