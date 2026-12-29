@@ -75,7 +75,13 @@ def scan_tcp(target: str, ports: list[int], timeout: float = 0.4, workers: int =
         return make_report("TCP Port Scan", target, "error", "Enter one hostname or IP address without whitespace or control characters.")
     if not ports:
         return make_report("TCP Port Scan", target, "error", "Specify at least one port.")
-    if len(set(ports)) > MAX_PORTS or any(not isinstance(p, int) or p < 1 or p > 65535 for p in ports):
+    if not isinstance(ports, (list, tuple, set)) or any(
+        not isinstance(port, int) or isinstance(port, bool) or port < 1 or port > 65535
+        for port in ports
+    ):
+        return make_report("TCP Port Scan", target, "error", f"Port list must contain at most {MAX_PORTS} ports in range 1-65535.")
+    unique_ports = sorted(set(ports))
+    if len(unique_ports) > MAX_PORTS:
         return make_report("TCP Port Scan", target, "error", f"Port list must contain at most {MAX_PORTS} ports in range 1-65535.")
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0.05 <= timeout <= 3.0:
         return make_report("TCP Port Scan", target, "error", "Timeout must be between 0.05 and 3.0 seconds.")
@@ -107,7 +113,7 @@ def scan_tcp(target: str, ports: list[int], timeout: float = 0.4, workers: int =
     tasks = []
     with ThreadPoolExecutor(max_workers=min(workers, MAX_WORKERS)) as pool:
         for address in resolved[:4]:  # Avoid multiplying work on unusually large DNS answer sets.
-            for port in ports:
+            for port in unique_ports:
                 tasks.append(pool.submit(check, address, port))
         for future in as_completed(tasks):
             address, port, is_open = future.result()
@@ -121,4 +127,4 @@ def scan_tcp(target: str, ports: list[int], timeout: float = 0.4, workers: int =
     notes = ["TCP connect checks only: no service exploitation, stealth, or UDP scanning.", "Open ports are not automatically vulnerabilities."]
     if len(resolved) > 4:
         notes.append(f"Target resolved to {len(resolved)} addresses; only the first 4 sorted addresses were checked.")
-    return make_report("TCP Port Scan", target, status, f"Checked {checked} address/port combinations; found {len(open_ports)} open TCP port(s).", {"resolved_addresses": resolved[:4], "resolved_addresses_total": len(resolved), "ports_requested": sorted(set(ports)), "checked_combinations": checked, "open_ports": open_ports, "timeout_seconds": timeout, "elapsed_seconds": elapsed}, findings, notes)
+    return make_report("TCP Port Scan", target, status, f"Checked {checked} address/port combinations; found {len(open_ports)} open TCP port(s).", {"resolved_addresses": resolved[:4], "resolved_addresses_total": len(resolved), "ports_requested": unique_ports, "checked_combinations": checked, "open_ports": open_ports, "timeout_seconds": timeout, "elapsed_seconds": elapsed}, findings, notes)

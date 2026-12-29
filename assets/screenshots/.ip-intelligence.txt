@@ -4,6 +4,9 @@
   Target  : 8.8.8.8
   Status  : OK
   Summary : Classified IPv4 address locally.
+  Seal    : NT-F4A323561F3F  (NT- fingerprint of report content)
+  Scope   : local classification | network: none by default; configured resolver only when --ptr is requested
+  Not checked: geolocation; reputation or threat feeds; ownership; ASN or allocation data
   Address               : 8.8.8.8
   Version               : 4
   Is global             : True
@@ -15,4 +18,4 @@
   Is unspecified        : False
   Ptr lookup            : not requested
   Note: Classification was computed locally using Python's ipaddress module.
-  UTC: 2026-10-16T19:16:18+00:00
+  UTC: 2026-12-28T18:56:57+00:00

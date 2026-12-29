@@ -3,6 +3,11 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
+import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from io import BytesIO
@@ -28,7 +33,7 @@ from noxtrace.modules.pomaudit import audit_pom
 from noxtrace.modules.osvcheck import check_osv
 from noxtrace.modules.portscan import DEFAULT_PORTS, MAX_PORTS, parse_ports, scan_tcp
 from noxtrace.modules.tlscheck import inspect_tls
-from noxtrace.modules.urlintel import analyze_url
+from noxtrace.modules.urlintel import analyze_url, normalize_url_host
 from noxtrace.modules.webaudit import audit_url
 from noxtrace.reporting import ReportWriteError, make_report, json_text, write_html, write_json
 from noxtrace.ui import print_report
@@ -537,6 +542,233 @@ class ExitCodeAndReportingTests(unittest.TestCase):
             write_json(make_report("unit", "x", "ok", "y"), "bad\x00path.json")
         with self.assertRaises(ReportWriteError):
             write_html(make_report("unit", "x", "ok", "y"), "bad\x00path.json")
+
+
+class AdditionalRegressionTests(unittest.TestCase):
+    def test_url_host_normalization_rejects_invalid_hostnames(self):
+        for value in (
+            "", " ", "exa mple.com", "example.com\x1b", "-bad.com", "bad-.com",
+            "exa_mple.com", "a..b", "a" * 64 + ".com", "example.com..", "[example.com]", "[::1",
+        ):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    normalize_url_host(value)
+        self.assertEqual(normalize_url_host("EXAMPLE.COM."), "example.com")
+        self.assertEqual(normalize_url_host("bücher.example"), "xn--bcher-kva.example")
+        self.assertEqual(normalize_url_host("::1"), "::1")
+        self.assertEqual(normalize_url_host("[::1]"), "::1")
+        self.assertEqual(analyze_url("https://-bad.example/")["status"], "error")
+
+    def test_webaudit_parses_cookie_attributes_by_name(self):
+        class Response:
+            status = 200
+            headers = {"set-cookie": "a=1; SecureFlag=1; HttpOnly;SameSite=Lax"}
+            def close(self):
+                pass
+        class Opener:
+            def open(self, request, timeout):
+                return Response()
+        with patch("urllib.request.build_opener", return_value=Opener()):
+            report = audit_url("https://example.com")
+        self.assertEqual(
+            report["data"]["cookie_flags"],
+            [{"secure": False, "httponly": True, "samesite_present": True}],
+        )
+        Response.headers = {"set-cookie": "a=1; secure; HttpOnly; SameSite=None"}
+        with patch("urllib.request.build_opener", return_value=Opener()):
+            report = audit_url("https://example.com")
+        self.assertEqual(
+            report["data"]["cookie_flags"],
+            [{"secure": True, "httponly": True, "samesite_present": True}],
+        )
+
+    def test_validated_timeouts_are_not_silently_clamped(self):
+        class Response:
+            status = 200
+            headers = {}
+            def close(self):
+                pass
+        for value in (0.1, 30.0):
+            with self.subTest(module="web", value=value):
+                class Opener:
+                    def open(self, request, timeout):
+                        self.timeout = timeout
+                        return Response()
+                opener = Opener()
+                with patch("urllib.request.build_opener", return_value=opener):
+                    audit_url("https://example.com", timeout=value)
+                self.assertEqual(opener.timeout, value)
+        class Secured:
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+            def getpeercert(self):
+                return {}
+            def version(self):
+                return "TLSv1.3"
+            def cipher(self):
+                return ("TLS_AES_128_GCM_SHA256", "TLSv1.3", 128)
+            def selected_alpn_protocol(self):
+                return None
+        class Context:
+            def wrap_socket(self, raw, server_hostname):
+                return Secured()
+        class Raw:
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+        for value in (0.5, 30.0):
+            with self.subTest(module="tls", value=value), patch(
+                "noxtrace.modules.tlscheck.socket.create_connection", return_value=Raw()
+            ) as connect, patch(
+                "noxtrace.modules.tlscheck.ssl.create_default_context", return_value=Context()
+            ):
+                inspect_tls("example.com", timeout=value)
+                connect.assert_called_once_with(("example.com", 443), timeout=value)
+        for value in (0.5, 30.0):
+            with self.subTest(module="osv", value=value), patch(
+                "urllib.request.urlopen", return_value=BytesIO(b'{"vulns": []}')
+            ) as open_url:
+                check_osv("demo", "1.0", "PyPI", timeout=value)
+                self.assertEqual(open_url.call_args.kwargs["timeout"], value)
+
+    def test_portscan_rejects_booleans_and_deduplicates_ports(self):
+        with patch("noxtrace.modules.portscan.socket.getaddrinfo") as resolver:
+            for value in ([True], [1, False], [80, True]):
+                with self.subTest(ports=value):
+                    self.assertEqual(scan_tcp("example.test", value)["status"], "error")
+            resolver.assert_not_called()
+        class OpenSocket:
+            def settimeout(self, value):
+                pass
+            def connect_ex(self, address):
+                return 0
+            def close(self):
+                pass
+        answers = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.2", 0))]
+        with patch("noxtrace.modules.portscan.socket.getaddrinfo", return_value=answers), patch(
+            "noxtrace.modules.portscan.socket.socket", side_effect=lambda *args: OpenSocket()
+        ):
+            report = scan_tcp("example.test", [80, 80, 443, 443], timeout=0.1)
+        self.assertEqual(report["data"]["ports_requested"], [80, 443])
+        self.assertEqual(report["data"]["checked_combinations"], 2)
+        self.assertEqual([row["port"] for row in report["data"]["open_ports"]], [80, 443])
+
+    def test_log_triage_truncation_is_visible_in_findings_and_notes(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "sample.log"
+            path.write_text("failed password\n" * 5, encoding="utf-8")
+            report = triage_log(str(path), max_lines=2)
+            empty = Path(td) / "quiet.log"
+            empty.write_text("ordinary line\n" * 5, encoding="utf-8")
+            quiet = triage_log(str(empty), max_lines=2)
+        self.assertTrue(report["data"]["truncated"])
+        self.assertEqual(report["data"]["match_count"], 2)
+        self.assertEqual(len(report["findings"]), 2)
+        self.assertTrue(any("safety limit of 2 lines" in note for note in report["notes"]))
+        self.assertIn("Stopped at the safety limit", report["summary"])
+        self.assertTrue(quiet["data"]["truncated"])
+        self.assertEqual(quiet["status"], "warning")
+        self.assertEqual(quiet["findings"], [])
+        self.assertTrue(any("safety limit of 2 lines" in note for note in quiet["notes"]))
+
+    def test_code_audit_exact_match_cap_is_not_marked_truncated(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "exact.py"
+            path.write_text("eval(x)\n" * 1000, encoding="utf-8")
+            report = audit_source(str(path))
+        self.assertEqual(report["data"]["matches_count"], 1000)
+        self.assertFalse(report["data"]["matches_truncated"])
+        self.assertNotIn("at least", report["summary"])
+        self.assertFalse(any("1000-match" in note for note in report["notes"]))
+
+    @unittest.skipUnless(shutil.which("java"), "Java runtime is not installed")
+    def test_java_pom_engine_uses_direct_children_and_escapes_controls(self):
+        java = shutil.which("java")
+        version = subprocess.run([java, "-version"], capture_output=True, text=True, timeout=20)
+        match = re.search(r'version "(\d+)', version.stderr + version.stdout)
+        if not match or int(match.group(1)) < 11:
+            self.skipTest("Java 11+ is required for single-file source execution")
+        pom = """<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <dependencies>
+    <dependency>
+      <artifactId>demo&#9;artifact</artifactId>
+      <exclusions>
+        <exclusion>
+          <groupId>wrong.group</groupId>
+          <artifactId>wrong</artifactId>
+        </exclusion>
+      </exclusions>
+      <groupId>org.example</groupId>
+      <version>1.0&#9;beta</version>
+    </dependency>
+  </dependencies>
+</project>
+"""
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "pom.xml"
+            path.write_text(pom, encoding="utf-8")
+            result = subprocess.run(
+                [java, str(root / "engines/java/NoxtracePomAudit.java"), str(path)],
+                cwd=root, capture_output=True, text=True, timeout=60,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["dependency_count"], 1)
+        dependency = payload["dependencies"][0]
+        self.assertEqual(dependency["group_id"], "org.example")
+        self.assertEqual(dependency["artifact_id"], "demo\tartifact")
+        self.assertEqual(dependency["version"], "1.0\tbeta")
+
+    def test_bash_engine_reports_missing_bash_without_crashing(self):
+        from noxtrace.cli import _run_engine
+
+        args = build_parser().parse_args(["engine", "bash-check"])
+        stderr = io.StringIO()
+        with patch("noxtrace.cli.shutil.which", return_value=None), redirect_stderr(stderr):
+            code = _run_engine(args)
+        self.assertEqual(code, 2)
+        self.assertIn("Bash not found", stderr.getvalue())
+
+    @unittest.skipIf(os.name == "nt", "POSIX shell test")
+    @unittest.skipUnless(shutil.which("bash"), "Bash is not installed")
+    def test_install_wrapper_falls_back_to_python_when_python3_is_missing(self):
+        root = Path(__file__).resolve().parents[1]
+        bash = shutil.which("bash")
+        with tempfile.TemporaryDirectory() as td:
+            temp = Path(td)
+            home = temp / "home"
+            home.mkdir()
+            bindir = temp / "bin"
+            bindir.mkdir()
+            os.symlink(sys.executable, bindir / "python")
+            for tool in ("bash", "cat", "chmod", "dirname", "env", "grep", "mkdir"):
+                found = shutil.which(tool)
+                if not found:
+                    self.skipTest(f"{tool} is required for this test")
+                os.symlink(found, bindir / tool)
+            env = {"HOME": str(home), "PATH": str(bindir)}
+            result = subprocess.run(
+                [bash, str(root / "install.sh")],
+                cwd=root, env=env, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            wrapper = home / ".local" / "bin" / "noxtrace"
+            self.assertTrue(wrapper.is_file())
+            content = wrapper.read_text(encoding="utf-8")
+            self.assertIn("command -v python3", content)
+            self.assertIn("exec python -m noxtrace", content)
+            check = subprocess.run(
+                [str(wrapper), "--version"],
+                cwd=temp, env=env, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(check.returncode, 0, check.stderr)
+            self.assertIn("NOXTRACE ", check.stdout)
 
 
 if __name__ == "__main__":

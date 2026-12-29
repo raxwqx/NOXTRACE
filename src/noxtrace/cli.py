@@ -181,7 +181,11 @@ def _run_engine(args: argparse.Namespace) -> int:
     root = project_root()
     command = args.engine_command
     if command == "bash-check":
-        return subprocess.run(["bash", str(root / "engines/bash/lab-check.sh")], cwd=root, check=False).returncode
+        bash = shutil.which("bash")
+        if not bash:
+            print("Bash not found. Install Bash/WSL or use the Python commands directly.", file=sys.stderr)
+            return 2
+        return subprocess.run([bash, str(root / "engines/bash/lab-check.sh")], cwd=root, check=False).returncode
     if command == "go-scan":
         engine_dir = root / "engines/go"
         binary = engine_dir / "noxtrace-go"

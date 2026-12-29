@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 if command -v python3 >/dev/null 2>&1; then PYTHON=python3
 elif command -v python >/dev/null 2>&1; then PYTHON=python
@@ -29,7 +29,10 @@ export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 if [[ -x "$ROOT/.venv/bin/python" ]]; then
   exec "$ROOT/.venv/bin/python" -m noxtrace "$@"
 fi
-exec python3 -m noxtrace "$@"
+if command -v python3 >/dev/null 2>&1; then
+  exec python3 -m noxtrace "$@"
+fi
+exec python -m noxtrace "$@"
 EOF_WRAPPER
   } > "$WRAPPER"
   chmod +x "$WRAPPER"

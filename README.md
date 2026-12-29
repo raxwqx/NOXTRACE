@@ -46,7 +46,7 @@ Program açılırken terminalde ayrı bir açılış animasyonu oynar. README'de
 
 ![NOXTRACE yalnızca 127.0.0.1 üzerindeki örnek TCP port kontrolü](assets/screenshots/local-port-scan.png)
 
-<sub>Görseller gerçek NOXTRACE komutlarının çıktılarından hazırlanmıştır. IP ve tarama sonuçları örnek çalıştırmaya aittir; başka bir bilgisayarda sonuçlar farklı olabilir. Port tarama örneği yalnızca yerel döngü adresi olan <code>127.0.0.1</code> üzerinde çalıştırılmıştır.</sub>
+<sub>Görseller v0.3.1 CLI çıktısından hazırlanmıştır; çıktılarda Witness Seal parmak izi ile <code>Scope</code> ve <code>Not checked</code> kapsam satırları görünür. IP ve tarama sonuçları örnek çalıştırmaya aittir; başlık zamanı ve mühür her çalıştırmada değişir, başka bir bilgisayarda sonuçlar farklı olabilir. Port tarama örneği yalnızca yerel döngü adresi olan <code>127.0.0.1</code> üzerinde çalıştırılmıştır.</sub>
 
 ## ✨ Özellikler
 
@@ -56,7 +56,7 @@ Program açılırken terminalde ayrı bir açılış animasyonu oynar. README'de
 | **DNS Intelligence** | A ve AAAA kayıtlarını sistem çözümleyicisiyle sorgular. İsteğe bağlı `dnspython` eklentisiyle MX, NS, TXT ve CNAME kayıtlarını da sorabilir. | Evet, DNS sorgusu yapılandırılmış çözümleyiciye gider. |
 | **Domain Validator** | Domain/hostname biçimini ve IDN normalizasyonunu çevrimdışı kontrol eder. | Hayır. |
 | **URL Inspector** | URL biçimini inceler ve bazı şüpheli sözdizimi işaretlerini belirtir; siteyi açmaz. | Hayır. |
-| **Bounded TCP Scan** | Seçilen TCP portlarına sınırlandırılmış bağlantı kontrolleri yapar. En fazla 256 port ve 32 eşzamanlı iş parçacığı. | Evet; `--authorized` onayı zorunludur. |
+| **Bounded TCP Scan** | Seçilen TCP portlarına sınırlandırılmış bağlantı kontrolleri yapar. En fazla 256 benzersiz port ve 32 eşzamanlı iş parçacığı. | Evet; `--authorized` onayı zorunludur. |
 | **Web Header Audit** | Tek bir HTTP `HEAD` isteğiyle temel güvenlik başlıklarını ve çerez bayraklarını inceler. Yönlendirme izlemez, saldırı yükü göndermez. | Evet; izin onayı zorunludur. |
 | **TLS Inspection** | Sertifikayı yerel güven deposuna göre doğrular; TLS sürümü ve bağlantı parametrelerini raporlar. | Evet; izin onayı zorunludur. |
 | **File Fingerprint** | Yerel dosyanın SHA-256, SHA-512 ve BLAKE2b özetlerini hesaplar. | Hayır; dosya değiştirilmez ve yüklenmez. |
@@ -67,6 +67,7 @@ Program açılırken terminalde ayrı bir açılış animasyonu oynar. README'de
 | **IOC Classifier** | IP, domain, URL veya hash benzeri girdiyi çevrimdışı biçim olarak sınıflandırır. | Hayır; itibar servisine başvurmaz. |
 | **Password Test Audit** | Yerel bir test ifadesinin uzunluk ve karakter çeşitliliğini tahmin eder; girilen değeri rapora koymaz. | Hayır. Gerçek veya tekrar kullanılan parolanı girme. |
 | **Case Notes & Reports** | Araştırmacı notlarını yapılandırır; terminal, JSON ve bağımsız HTML raporu üretir. | Rapor dosyaları yerel olarak yazılır. |
+| **Local System Information** | Ana makine adı, işletim sistemi/platform, mimari, Python sürümü, etkin kullanıcı kimliği ve yerel ad çözümleme adreslerini özetler. | Ana makine adı çözümlemesi yapılandırılmış ad servisini kullanabilir; süreç listesi veya gizli dosya toplanmaz. |
 | **Otomasyon Çıkış Durumu** | `--fail-on-findings` ile bulgu içeren raporlarda `3`, komut hatasında `2`, bulgusuz tamamlanan raporda `0` çıkış kodu döner. | Hayır. |
 | **Polyglot Engines** | Go TCP taraması, Rust klasik-PCAP envanteri, C sistem özeti, Java Maven envanteri ve Bash laboratuvar kontrolü. | Seçilen motora bağlıdır; bazıları tamamen yereldir. |
 | **Blind-Side Manifest & Witness Seal** | Her rapor, modülün neyi kontrol ettiğini ve neyi etmediğini açıkça yazan bir kapsam kartı (`manifest`) ve tüm rapor içeriğini kapatan bir SHA-256 mührü (`seal`, `NT-...` parmak izi) taşır. | Hayır; tamamen yereldir. |
@@ -78,15 +79,17 @@ Program açılırken terminalde ayrı bir açılış animasyonu oynar. README'de
 
 ### Temel sürüm
 
-- Kali Linux veya başka bir Linux dağıtımı. Diğer işletim sistemleri ek uyarlama gerektirebilir.
+- Linux, macOS veya Windows. Python ana CLI'sı üç platformda da çalışır; `./noxtrace`, `./install.sh` ve `./scripts/check-all.sh` Bash betikleridir (Windows'ta WSL veya Git Bash gerekir). Yerel Windows Python'da `PYTHONPATH=src` ayarlayıp `python -m noxtrace` (veya `py -m noxtrace`) kullanabilirsin.
 - Python **3.10 veya daha yeni**.
-- ZIP kurulumunda `unzip`; Git üzerinden indirmek için `git`.
+- ZIP kurulumunda `unzip` (veya işletim sisteminin arşiv aracı); Git üzerinden indirmek için `git`.
 - Temel Python CLI için zorunlu üçüncü taraf çalışma zamanı paketi yoktur.
 
 Python sürümünü kontrol et:
 
 ```bash
 python3 --version
+# Yalnızca python komutu varsa:
+python --version
 ```
 
 ### İsteğe bağlı motorlar
@@ -98,13 +101,16 @@ python3 --version
 | Rust + Cargo | Klasik PCAP dosyalarını inceleyen Rust motoru için. Bu motor PCAPNG desteği iddia etmez. |
 | C derleyicisi (`cc`) | C tabanlı yerel sistem özeti için. |
 | Java 11+ | Java kaynak dosyasını doğrudan çalıştıran Maven envanter motoru için. |
+| Bash | Yerel laboratuvar hazırlık kontrolü (`engine bash-check`) için. |
 | İnternet erişimi | İsteğe bağlı OSV güvenlik kaydı sorgusu ve `./install.sh --dns` ile eklenti kurulumu için. |
 
 İsteğe bağlı diller kurulu değilse ana Python arayüzü çalışmaya devam eder.
 
-## 🚀 Kurulum: Kali Linux'ta adım adım
+## 🚀 Kurulum: adım adım
 
-İki basit yol var: ZIP indirmek veya Git ile depoyu klonlamak. İlk kez kullanıyorsan **ZIP yöntemi** en kolay seçenek.
+İki basit yol var: ZIP indirmek veya Git ile depoyu klonlamak. İlk kez kullanıyorsan **ZIP yöntemi** en kolay seçenek. Aşağıdaki komutlar Bash (Linux/macOS/WSL/Git Bash) içindir; PowerShell kullanıyorsan `chmod` yerine doğrudan `python -m noxtrace` ile başlayabilirsin.
+
+> **Windows notu:** Yerel Windows terminalinde proje klasöründe `set PYTHONPATH=src` (cmd) veya `$env:PYTHONPATH="src"` (PowerShell) ayarlayıp `python -m noxtrace` çalıştır. `./install.sh`, `./noxtrace` ve Bash motoru için WSL veya Git Bash kullan.
 
 ### Yöntem A — ZIP indirip açmak
 
@@ -148,7 +154,7 @@ Bu betik `~/.local/bin/noxtrace` adlı küçük bir başlatıcı oluşturur. Ard
 noxtrace
 ```
 
-Eğer `command not found` hatası alırsan, `~/.local/bin` klasörünün PATH içinde olması gerekir. Kali'nin Zsh kabuğunda aşağıdaki satırı `~/.zshrc` dosyasına ekle:
+Eğer `command not found` hatası alırsan, `~/.local/bin` klasörünün PATH içinde olması gerekir. Zsh kullanıyorsan aşağıdaki satırı `~/.zshrc` (Bash için `~/.bashrc`) dosyasına ekle:
 
 ```bash
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
@@ -196,7 +202,15 @@ git pull
 noxtrace
 ```
 
-Menüde istediğin seçeneğin numarasını yazıp `Enter` tuşuna bas. Çıkmak için `18` seçeneğini kullan.
+Menüde istediğin seçeneğin numarasını yazıp `Enter` tuşuna bas. Çıkmak için `20` (**Exit**) seçeneğini kullan; `0`, `q`, `quit` veya `exit` da menüyü kapatır. Menüdeki `18` Witness Seal doğrulaması, `19` ise Drift Lens rapor karşılaştırmasıdır.
+
+Komut satırından sürüm, yardım ve kapsam bilgisi:
+
+```bash
+noxtrace --version
+noxtrace --help
+noxtrace about
+```
 
 Animasyonu atlamak için:
 
@@ -261,7 +275,7 @@ Yalnızca kendi bilgisayarında veya test laboratuvarında dene:
 noxtrace scan 127.0.0.1 --ports 22,80,443 --timeout 0.2 --authorized
 ```
 
-`--authorized`, hedefi yönetme hakkın veya açık iznin olduğunu onaylar. Araç en fazla 256 portu ve 32 eşzamanlı bağlantıyı sınırlar. Yalnızca TCP bağlantı kontrolü yapar; UDP taraması veya servis istismarı yapmaz. **Açık port, otomatik olarak güvenlik açığı demek değildir.**
+`--authorized`, hedefi yönetme hakkın veya açık iznin olduğunu onaylar. Araç en fazla 256 benzersiz portu ve 32 eşzamanlı bağlantıyı sınırlar. Yinelenen portlar tekilleştirilip sıralanır; geçersiz veya mantıksal (`true`/`false`) port değerleri ağ bağlantısı kurulmadan reddedilir. Yalnızca TCP bağlantı kontrolü yapar; UDP taraması veya servis istismarı yapmaz. **Açık port, otomatik olarak güvenlik açığı demek değildir.**
 
 ### 5. Web başlıkları ve TLS
 
@@ -272,7 +286,7 @@ noxtrace web-audit https://YOUR-LAB-HOST --authorized
 noxtrace tls YOUR-LAB-HOST --port 443 --authorized
 ```
 
-Web denetimi bir `HEAD` isteği gönderir ve yönlendirmeleri izlemez. TLS denetimi sertifika doğrulaması ile bağlantı parametrelerini raporlar. Bu komutlar ağ bağlantısı kurduğu için izinsiz hedeflerde çalıştırılmamalıdır.
+Web denetimi bir `HEAD` isteği gönderir ve yönlendirmeleri izlemez. Çerez bayrakları (`Secure`, `HttpOnly`, `SameSite`) çerez metninde alt dize aramak yerine öznitelik adına göre ayrıştırılır; `SecureFlag=1` gibi değerler `Secure` sayılmaz, `;SameSite=Lax` gibi boşluksuz yazımlar da tanınır. TLS denetimi sertifika doğrulaması ile bağlantı parametrelerini raporlar. Web (`0.1-30` sn) ve TLS (`0.5-30` sn) zaman aşımı değerleri doğrulandıktan sonra sessizce kırpılmadan doğrudan kullanılır. Bu komutlar ağ bağlantısı kurduğu için izinsiz hedeflerde çalıştırılmamalıdır.
 
 ### 6. Dosya hash'i hesaplamak
 
@@ -292,7 +306,7 @@ noxtrace log ./examples/sample.log
 noxtrace code-audit ./src
 ```
 
-Bunlar statik kontrollerdir. Eşleşmeler yanlış pozitif olabilir; hiçbir eşleşme bulunmaması da kodun güvenli olduğunu kanıtlamaz. Log incelemesi tam satır içeriğini rapora kopyalamamaya çalışır.
+Bunlar statik kontrollerdir. Eşleşmeler yanlış pozitif olabilir; hiçbir eşleşme bulunmaması da kodun güvenli olduğunu kanıtlamaz. Log incelemesi tam satır içeriğini rapora kopyalamamaya çalışır. Satır güvenlik sınırına ulaşılırsa sonuç yine yapılandırılmış bir `warning` raporu olur: `data.truncated: true`, o ana kadar bulunan bulgular, açıklayıcı notlar ve özet döner. Kaynak denetiminde `matches_truncated` yalnızca 1000 eşleşme gerçekten aşıldığında `true` olur; tam 1000 eşleşme kesilmiş sayılmaz.
 
 ### 8. Java/Maven bağımlılıklarını listelemek
 
@@ -329,6 +343,24 @@ noxtrace code-audit ./src --json --fail-on-findings
 ```
 
 Parola denetiminde değer girerken terminalde gizli giriş istemi görünür. Yine de **gerçek veya başka yerde kullandığın parolayı yazma**. Bu kontrol parola kırmaz, parola listesi denemez ve değeri raporda saklamaz.
+
+### 11. Yerel sistem bilgisi, motor durumu ve kapsam
+
+```bash
+# Ana makine ve Python çalışma zamanı özeti (yerel)
+noxtrace local-info
+
+# Go, Rust, C, Java ve Bash araçlarının kullanılabilirliği
+noxtrace engines
+
+# Örnek yerel Bash laboratuvar kontrolü
+noxtrace engine bash-check
+
+# Kapsam ve güvenlik felsefesi
+noxtrace about
+```
+
+`local-info` yalnızca ana makine adı, platform, mimari, Python sürümü, etkin kullanıcı kimliği ve ana makine adına ilişkin yerel adres çözümlemesini toplar; süreç listesi, kimlik bilgisi deposu veya özel kullanıcı dosyası okumaz. `engines` çıktısı JSON'dur ve seçilen motorların kurulu olup olmadığını gösterir. Eksik isteğe bağlı motorlar Python komutlarını engellemez.
 
 ## 📄 JSON ve HTML raporları
 
@@ -368,7 +400,7 @@ noxtrace diff reports/scan-before.json reports/scan-after.json --json --fail-on-
 
 **Mührün sınırı:** Witness Seal anahtarsız bir bütünlük denetimidir; rastgele/yanlışlıkla değişikliği ve mührü yeniden hesaplamadan yapılan düzenlemeleri yakalar. Raporu tamamen yeniden yazan biri mührü de yeniden hesaplayabilir. Daha güçlü bir dış doğrulama için `NT-...` parmak izini rapordan ayrı bir yere (örneğin bir bilet/kayıt sistemine) not et ve `--fingerprint` ile karşılaştır. İçeriği mührüyle uyuşmayan veya bozuk bir rapor `verify` komutunda hata durumunda `2` çıkış kodu verir; mührü hiç olmayan eski raporlar `warning` durumunda raporlanır ve `--fail-on-findings` ile `3` döndürür.
 
-**Drift Lens:** Yalnızca aynı modüle ait iki NOXTRACE JSON raporunu karşılaştırır. Eklenen/kaldırılan bulguları, `data` alanındaki farkları, durum değişimini ve hedef değişimini raporlar. `data.elapsed_seconds` gibi yalnızca zamanlamaya bağlı alanlar yok sayılır; böylece tekrarlanan taramalar gürültü üretmeden karşılaştırılabilir. Girdi raporlarından birinin mührü bozuksa bu durum ayrıca yüksek öncelikli bulgu olarak işaretlenir. Fark varsa rapor `warning` durumundadır; `--fail-on-findings` ile çıkış kodu `3` olur.
+**Drift Lens:** Yalnızca aynı modüle ait iki NOXTRACE JSON raporunu karşılaştırır. Eklenen/kaldırılan bulguları, `data` alanındaki farkları, durum değişimini ve hedef değişimini raporlar. `data.elapsed_seconds` gibi yalnızca zamanlamaya bağlı alanlar yok sayılır; böylece tekrarlanan taramalar gürültü üretmeden karşılaştırılabilir. Girdi raporlarından birinin mührü bozuksa bu durum ayrıca yüksek öncelikli bulgu olarak işaretlenir; mühür uyuşmazlığı `drift_count` değerine dahil edilir, `data.identical` `false` olur ve özet uyuşmazlıktan söz eder. Herhangi bir fark veya mühür uyuşmazlığı raporu `warning` durumuna getirir; `--fail-on-findings` ile çıkış kodu `3` olur.
 
 ### Otomasyon çıkış kodları
 
@@ -412,7 +444,7 @@ noxtrace engines
 noxtrace engine bash-check
 ```
 
-Go ve C ikilileri ihtiyaç duyulduğunda oluşturulur. Rust motoru Cargo gerektirir; Java motoru en iyi JDK 11+ ile çalışır. İsteğe bağlı derleyicilerin eksik olması, Python CLI'ın çalışmasını engellemez.
+Go ve C ikilileri ihtiyaç duyulduğunda oluşturulur. Rust motoru Cargo gerektirir; Java motoru en iyi JDK 11+ ile çalışır. Go motoru çözümlenen adresleri tekilleştirip IPv4'ü IPv6'dan önce gelecek şekilde deterministik olarak sıralar ve dörtten fazla adres varsa kesme notu ekler. Java Maven motoru yalnızca doğrudan alt XML öğelerini okur ve JSON çıktısında tüm kontrol karakterlerini kaçırır. İsteğe bağlı derleyicilerin eksik olması, Python CLI'ın çalışmasını engellemez.
 
 ## 🧪 Testleri çalıştırmak
 
@@ -422,13 +454,13 @@ Proje klasöründe:
 ./scripts/check-all.sh
 ```
 
-Bu betik Python derleme kontrolünü ve birim testlerini çalıştırır; kurulu olduklarında Go, C, Java ve Rust motorlarının kontrollerini de dener. Bir dil aracı bilgisayarında kurulu değilse o motor için kontrol atlanır. Python testlerini tek başına çalıştırmak için:
+Bu betik Python derleme kontrolünü ve birim testlerini çalıştırır; kurulu olduklarında Go, C, Java ve Rust motorlarının kontrollerini de dener. Bir dil aracı bilgisayarında kurulu değilse o motor için kontrol atlanır. Motorlara özel komutlar ve ayrıntılar için [docs/engine-testing.md](docs/engine-testing.md) dosyasına bak. Python testlerini tek başına çalıştırmak için:
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-GitHub Actions yapılandırması Python testlerini Ubuntu, Windows ve macOS üzerinde Python 3.10-3.13 sürümleriyle; polyglot motorlarının temel kontrollerini ise ayrı işlerde otomatik çalıştırmak üzere `/.github/workflows/tests.yml` altında bulunur.
+GitHub Actions yapılandırması `/.github/workflows/tests.yml` altındadır: Python derleme ve birim testleri Ubuntu, Windows ve Intel macOS (`macos-15-intel`) üzerinde Python 3.10-3.13 sürümleriyle; Go/C/Java polyglot duman testleri ile Rust PCAP duman testi ise ayrı Ubuntu işlerinde çalışır.
 
 ## 🗂️ Proje yapısı
 
@@ -438,7 +470,7 @@ NOXTRACE/
 │   ├── noxtrace.svg
 │   ├── noxtrace-intro.gif
 │   └── screenshots/             # README'de kullanılan terminal görüntüleri
-├── docs/                        # Metodoloji ve işletim notları
+├── docs/                        # Metodoloji, işletim notları ve motor testleri (engine-testing.md)
 ├── engines/
 │   ├── bash/                    # Yerel laboratuvar kontrolü
 │   ├── c/                       # Yerel sistem özeti
@@ -457,7 +489,8 @@ NOXTRACE/
 │   ├── verify.py                # Çevrimdışı mühür/parmak izi doğrulama
 │   ├── drift.py                 # Çevrimdışı rapor karşılaştırma (Drift Lens)
 │   └── ui.py                    # Koyu tema ve terminal bileşenleri
-├── tests/
+├── .github/workflows/tests.yml  # Ubuntu/Windows/macOS + polyglot CI
+├── tests/                       # Çevrimdışı birim ve regresyon testleri
 ├── install.sh
 ├── noxtrace                     # Proje içinden çalışan başlatıcı
 ├── pyproject.toml
@@ -472,18 +505,26 @@ NOXTRACE/
 
 ### `python3: command not found`
 
-Python 3 kurulu değilse Kali'de şunu çalıştırabilirsin:
+Python 3.10+ kurulu olmayabilir. Debian/Ubuntu/Kali'de:
 
 ```bash
 sudo apt update
 sudo apt install python3
 ```
 
+macOS'te `python3` genellikle Xcode Command Line Tools veya Homebrew ile gelir. Windows'ta python.org kurulumunu veya `py` başlatıcısını kullan; yalnızca `python` komutu varsa `python3` yerine onu çalıştır.
+
 ### `unzip: command not found`
 
 ```bash
 sudo apt install unzip
 ```
+
+macOS ve Windows'ta ZIP dosyasını dosya yöneticisiyle de açabilirsin.
+
+### `bash: command not found` / Bash motoru çalışmıyor
+
+`engine bash-check` Bash arar; yoksa anlaşılır bir hata verip `2` ile çıkar. Windows'ta WSL veya Git Bash kur; alternatif olarak Python komutlarını doğrudan kullan.
 
 ### `Permission denied: ./noxtrace`
 
@@ -495,7 +536,11 @@ chmod +x ./noxtrace ./install.sh
 
 ### `noxtrace: command not found`
 
-Önce `./install.sh` çalıştır. Sonra gerekirse `~/.local/bin` yolunu `PATH` ortam değişkenine ekle (kurulum bölümündeki örnek). Proje klasöründen `./noxtrace` her zaman alternatif başlatıcıdır.
+Önce `./install.sh` çalıştır. Sonra gerekirse `~/.local/bin` yolunu `PATH` ortam değişkenine ekle (kurulum bölümündeki örnek). Proje klasöründen `./noxtrace` her zaman alternatif başlatıcıdır; Windows'ta `python -m noxtrace` kullanılabilir.
+
+### Yerel Windows terminalinde komut çalışmıyor
+
+`./noxtrace` ve `./install.sh` Bash betikleridir. Yerel Windows terminalinde proje kökünde `set PYTHONPATH=src` (cmd) veya `$env:PYTHONPATH="src"` (PowerShell) sonrasında `python -m noxtrace` çalıştır; ya da WSL/Git Bash kullan.
 
 ### Animasyon görünmüyor
 
@@ -511,7 +556,9 @@ Dar terminal penceresi, `NO_COLOR` değişkeni veya `TERM=dumb` gibi ortam ayarl
 - Port taraması üst sınırları ve işçi sayısı ile sınırlandırılmıştır.
 - Web denetimi tek bir `HEAD` isteği gönderir; yönlendirme izlemez ve saldırı yükü eklemez.
 - DNS sorguları yapılandırılmış sistem çözümleyicisini kullanır.
-- DNS adları, domainler, URL'ler, tarama hedefleri, TLS hostları ve OSV koordinatları boşluk veya terminal kontrol karakteri içerdiğinde reddedilir.
+- DNS adları, domainler, URL'ler, tarama hedefleri, TLS hostları ve OSV koordinatları boşluk veya terminal kontrol karakteri içerdiğinde reddedilir. URL host doğrulaması ayrıca geçersiz DNS etiketlerini ve bozuk köşeli parantezli IPv6 adreslerini reddeder.
+- Port listeleri mantıksal değerleri reddeder; yinelenen portlar tekilleştirilip sıralanır. Web çerez bayrakları öznitelik adına göre ayrıştırılır; doğrulanan zaman aşımı değerleri sessizce kırpılmadan kullanılır.
+- Log incelemesi satır güvenlik sınırına ulaştığında `warning` durumunda `data.truncated: true` ve açıklayıcı notlarla döner; kaynak denetimi 1000 eşleşme sınırını yalnızca gerçekten aşıldığında kesilmiş olarak işaretler.
 - JSON/HTML raporları atomik yazılır; geçersiz rapor yolları traceback yerine anlaşılır hata verir. Terminal çıktısı güvenilmeyen değerlerdeki kontrol dizilerini temizler.
 - Dosya hash'leri ve kaynak kodu incelemesi yerel çalışır; dosyalar yüklenmez.
 - OSV sorgusu yalnızca açıkça `--online` verildiğinde seçilen paket koordinatlarını OSV.dev'e gönderir.
@@ -521,7 +568,7 @@ Dar terminal penceresi, `NO_COLOR` değişkeni veya `TERM=dumb` gibi ortam ayarl
 - Bu proje DDoS, gizlenme, kimlik bilgisi çalma veya otomatik açık istismarı gerçekleştirmez.
 - Heuristik bulgular uzman incelemesi gerektirir; temiz sonuç, sistemin tamamen güvenli olduğunu göstermez.
 
-Daha fazla bilgi: [SECURITY.md](SECURITY.md), [docs/methodology.md](docs/methodology.md) ve [docs/operations.md](docs/operations.md).
+Daha fazla bilgi: [SECURITY.md](SECURITY.md), [docs/methodology.md](docs/methodology.md), [docs/operations.md](docs/operations.md) ve [docs/engine-testing.md](docs/engine-testing.md).
 
 ## 🤝 Katkıda bulunmak
 

@@ -31,7 +31,7 @@ def check_osv(package: str, version: str, ecosystem: str = "PyPI", timeout: floa
     payload = json.dumps({"package": {"name": name, "ecosystem": eco}, "version": release}).encode("utf-8")
     request = urllib.request.Request(OSV_ENDPOINT, data=payload, headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": f"NOXTRACE/{__version__}"}, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=max(2.0, min(timeout, 12.0))) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
         if len(raw) > MAX_RESPONSE_BYTES:
             return make_report("OSV Vulnerability Lookup", target, "error", "OSV response exceeded the 1 MB safety cap.")

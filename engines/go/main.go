@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"sort"
 	"strconv"
@@ -88,6 +89,42 @@ func parsePorts(spec string) ([]int, error) {
 	return ports, nil
 }
 
+func prepareAddresses(addresses []string) ([]string, []string) {
+	seen := make(map[string]bool, len(addresses))
+	unique := make([]string, 0, len(addresses))
+	for _, address := range addresses {
+		if address == "" || seen[address] {
+			continue
+		}
+		seen[address] = true
+		unique = append(unique, address)
+	}
+	sort.Slice(unique, func(i, j int) bool {
+		left, errLeft := netip.ParseAddr(unique[i])
+		right, errRight := netip.ParseAddr(unique[j])
+		if errLeft == nil && errRight == nil {
+			if left.Is4() != right.Is4() {
+				return left.Is4()
+			}
+			return left.Less(right)
+		}
+		if errLeft == nil {
+			return true
+		}
+		if errRight == nil {
+			return false
+		}
+		return unique[i] < unique[j]
+	})
+	notes := []string{}
+	// Keep work bounded even if a hostname resolves to many addresses.
+	if len(unique) > 4 {
+		notes = append(notes, fmt.Sprintf("Target resolved to %d addresses; only the first 4 sorted addresses were checked.", len(unique)))
+		unique = unique[:4]
+	}
+	return unique, notes
+}
+
 func scan(host string, ports []int, timeout time.Duration) Result {
 	started := time.Now()
 	resolveCtx, cancelResolve := context.WithTimeout(context.Background(), 3*time.Second)
@@ -102,10 +139,8 @@ func scan(host string, ports []int, timeout time.Duration) Result {
 	if len(addresses) == 0 {
 		addresses = []string{host}
 	}
-	// Keep work bounded even if a hostname resolves to many addresses.
-	if len(addresses) > 4 {
-		addresses = addresses[:4]
-	}
+	var addressNotes []string
+	addresses, addressNotes = prepareAddresses(addresses)
 	jobs := make(chan job)
 	results := make(chan outcome)
 	var wg sync.WaitGroup
@@ -149,7 +184,9 @@ func scan(host string, ports []int, timeout time.Duration) Result {
 		}
 		return openPorts[i].Address < openPorts[j].Address
 	})
-	return Result{Target: host, Ports: ports, Open: openPorts, Checked: checked, ElapsedMS: time.Since(started).Milliseconds(), Notes: []string{"Authorized TCP connect checks only; no exploitation, stealth, evasion or UDP scan.", "An open port is not automatically a vulnerability."}}
+	notes := []string{"Authorized TCP connect checks only; no exploitation, stealth, evasion or UDP scan.", "An open port is not automatically a vulnerability."}
+	notes = append(notes, addressNotes...)
+	return Result{Target: host, Ports: ports, Open: openPorts, Checked: checked, ElapsedMS: time.Since(started).Milliseconds(), Notes: notes}
 }
 
 func main() {

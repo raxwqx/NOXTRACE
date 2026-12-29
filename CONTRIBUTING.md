@@ -14,8 +14,11 @@ Thanks for helping improve NOXTRACE.
 
    ```bash
    python3 -m compileall -q src tests
-   python3 -m unittest discover -s tests -v
+   PYTHONPATH=src python3 -m unittest discover -s tests -v
+   ./scripts/check-all.sh
    ```
+
+   `./scripts/check-all.sh` runs the Python suite and whichever Go, C, Java, and Rust checks are available on your system; see `docs/engine-testing.md` for individual engine commands.
 
 ## Code style
 

@@ -27,6 +27,25 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _cookie_flags(cookie: str) -> dict[str, bool]:
+    """Parse Set-Cookie attributes by name instead of substring matching."""
+    attribute_names: set[str] = set()
+    samesite_has_value = False
+    for part in cookie.split(";")[1:]:
+        name, separator, value = part.partition("=")
+        attribute = name.strip().lower()
+        if not attribute:
+            continue
+        attribute_names.add(attribute)
+        if attribute == "samesite" and separator and value.strip():
+            samesite_has_value = True
+    return {
+        "secure": "secure" in attribute_names,
+        "httponly": "httponly" in attribute_names,
+        "samesite_present": samesite_has_value,
+    }
+
+
 def audit_url(url: str, timeout: float = 5.0) -> dict:
     raw = url.strip() if isinstance(url, str) else ""
     if not raw:
@@ -60,7 +79,7 @@ def audit_url(url: str, timeout: float = 5.0) -> dict:
     code = None
     headers = None
     try:
-        response = opener.open(req, timeout=max(1.0, min(timeout, 10.0)))
+        response = opener.open(req, timeout=timeout)
         code, headers = response.status, response.headers
     except urllib.error.HTTPError as exc:
         code, headers = exc.code, exc.headers
@@ -83,8 +102,7 @@ def audit_url(url: str, timeout: float = 5.0) -> dict:
     cookies = [value for key, value in headers.items() if key.lower() == "set-cookie"] if headers else []
     cookie_review = []
     for index, cookie in enumerate(cookies, 1):
-        lowered = cookie.lower()
-        flags = {"secure": "; secure" in f";{lowered}", "httponly": "; httponly" in f";{lowered}", "samesite_present": "; samesite=" in f";{lowered}"}
+        flags = _cookie_flags(cookie)
         cookie_review.append(flags)
         if parsed.scheme.lower() == "https" and not flags["secure"]:
             findings.append({"severity": "MEDIUM", "title": f"Cookie {index} missing Secure", "detail": "Review whether this cookie should only be sent over HTTPS."})

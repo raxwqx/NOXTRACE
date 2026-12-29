@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
 
 func TestParsePorts(t *testing.T) {
 	ports, err := parsePorts("80,22,80,8000-8002")
@@ -63,5 +67,29 @@ func TestParsePortsAcceptsSinglePort(t *testing.T) {
 	}
 	if len(ports) != 1 || ports[0] != 443 {
 		t.Fatalf("got %v, want [443]", ports)
+	}
+}
+
+func TestPrepareAddressesSortsAndDeduplicates(t *testing.T) {
+	got, notes := prepareAddresses([]string{"10.0.0.10", "::1", "10.0.0.2", "10.0.0.10"})
+	want := []string{"10.0.0.2", "10.0.0.10", "::1"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if len(notes) != 0 {
+		t.Fatalf("unexpected notes for short address list: %v", notes)
+	}
+}
+
+func TestPrepareAddressesNotesTruncation(t *testing.T) {
+	got, notes := prepareAddresses([]string{
+		"10.0.0.10", "10.0.0.9", "10.0.0.8", "10.0.0.7", "10.0.0.6", "10.0.0.5",
+	})
+	want := []string{"10.0.0.5", "10.0.0.6", "10.0.0.7", "10.0.0.8"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "6 addresses") || !strings.Contains(notes[0], "first 4") {
+		t.Fatalf("expected truncation note, got %v", notes)
 	}
 }

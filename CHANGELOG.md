@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.1 - 2026-12-28
+
+### Fixed
+
+- `install.sh` wrapper now falls back to `python` when `python3` is unavailable, and `engine bash-check` reports a clear error with exit code `2` instead of crashing when Bash is missing.
+- Log triage at the line safety limit now produces a structured `warning` report with findings, notes, and `data.truncated` instead of a bare early return; source audit marks `matches_truncated` only when more than 1000 matches exist.
+- `web-audit` parses cookie attributes (`Secure`, `HttpOnly`, `SameSite`) by attribute name, so values such as `SecureFlag=1` or spaceless `;SameSite=Lax` no longer cause false positives or negatives. Validated timeouts are passed to network calls directly without silent clamping in web, TLS, and OSV checks.
+- TCP port validation rejects boolean values and deduplicates/sorts ports before scanning; URL host validation rejects control characters, malformed labels, and broken bracketed IPv6 literals.
+- Drift Lens counts input seal mismatches in `drift_count`, sets `data.identical` to `false`, and mentions the failed seal in the summary.
+- Go TCP engine deduplicates and deterministically sorts resolved addresses (IPv4 before IPv6) and adds a note when more than four addresses are truncated. Java POM engine reads direct child elements only and escapes all JSON control characters.
+
+### Changed
+
+- README (Turkish), English README, operations/methodology/testing docs, and captures refreshed for v0.3.1, including regenerated terminal screenshots and hidden text captures.
+- Version bumped to `0.3.1` in `pyproject.toml` and `src/noxtrace/__init__.py`.
+
 ## 0.3.0 - 2026-12-19
 
 ### Added

@@ -6,10 +6,10 @@ This page explains how to test the optional polyglot engines locally.
 
 ```bash
 python3 -m compileall -q src tests
-python3 -m unittest discover -s tests -v
+PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-On systems where only `python` is available, use `python` instead of `python3`.
+On systems where only `python` is available, use `python` instead of `python3`. On Windows PowerShell, set `$env:PYTHONPATH = "src"` before running the tests, or run `./scripts/check-all.sh` from Git Bash/WSL.
 
 ## Go
 
